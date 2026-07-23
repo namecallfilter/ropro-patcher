@@ -1,0 +1,23 @@
+{
+	"name": "ropro-patcher",
+	"private": true,
+	"type": "module",
+	"module": "index.ts",
+	"scripts": {
+		"patch": "bun run index.ts",
+		"lint": "oxlint . --deny-warnings",
+		"format": "oxfmt . --write",
+		"check": "oxlint . && oxfmt . --check"
+	},
+	"dependencies": {
+		"cmd-ts": "0.15.0",
+		"fflate": "0.8.3",
+		"oxc-parser": "0.141.0"
+	},
+	"devDependencies": {
+		"@types/bun": "latest",
+		"oxfmt": "^0.60.0",
+		"oxlint": "^1.75.0",
+		"typescript": "^5.9.3"
+	}
+}
