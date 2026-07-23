@@ -7,7 +7,8 @@
 		"patch": "bun run index.ts",
 		"lint": "oxlint . --deny-warnings",
 		"format": "oxfmt . --write",
-		"check": "oxlint . && oxfmt . --check"
+		"typecheck": "tsc --noEmit",
+		"check": "tsc --noEmit && oxlint . && oxfmt . --check"
 	},
 	"dependencies": {
 		"cmd-ts": "0.15.0",

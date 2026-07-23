@@ -224,7 +224,7 @@ export async function extractCrx(bytes: Uint8Array, expectedId: string, destinat
 	if (manifest == null || typeof manifest !== "object" || Array.isArray(manifest)) {
 		throw new Error("Extension manifest is not a JSON object.");
 	}
-	manifest.key = Buffer.from(publicKey).toString("base64");
+	manifest["key"] = Buffer.from(publicKey).toString("base64");
 	entries["manifest.json"] = new TextEncoder().encode(`${JSON.stringify(manifest, null, 2)}\n`);
 
 	await mkdir(destination);
