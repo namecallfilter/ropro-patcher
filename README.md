@@ -2,7 +2,16 @@
 
 Basically gives you free RoPro Rex after patching.
 
-## Usage
+## Download
+
+Download the versioned `ropro-v<version>.zip` from the
+[latest release](https://github.com/namecallfilter/ropro-patcher/releases/latest), then extract it before loading it as
+an unpacked extension. All versions are available on the
+[Releases page](https://github.com/namecallfilter/ropro-patcher/releases).
+
+## Build locally
+
+[Install Bun](https://bun.sh/docs/installation), then run:
 
 ```bash
 bun install
@@ -31,10 +40,7 @@ store metadata is invalid after modifying `background.js`.
 
 1. Open `chrome://extensions` (or the equivalent page in your Chromium browser).
 2. Enable **Developer mode**.
-3. Choose **Load unpacked** and select `dist/ropro`.
+3. Choose **Load unpacked** and select the extracted release directory, or `dist/ropro` if you built it locally.
 
 Keep the selected unpacked directory in place. After rebuilding it, use the
 extension page's reload button or fully restart the browser.
-
-The ZIP contains the same extension with `manifest.json` at its root. Extract it
-before using **Load unpacked**.

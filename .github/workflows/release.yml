@@ -1,0 +1,139 @@
+name: Release latest RoPro
+
+on:
+    schedule:
+        - cron: "17 */6 * * *"
+    workflow_dispatch:
+
+permissions:
+    contents: write
+
+concurrency:
+    group: ropro-release
+    cancel-in-progress: false
+
+jobs:
+    release:
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        env:
+            GH_TOKEN: ${{ github.token }}
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@v6
+              with:
+                  ref: ${{ github.event.repository.default_branch }}
+
+            - name: Check latest RoPro version
+              id: latest
+              env:
+                  ROPRO_EXTENSION_ID: adbacgifemdbhdkfppmeilbgppmhaobf
+              shell: bash
+              run: |
+                  set -euo pipefail
+
+                  chrome_version="$(
+                    curl --fail --silent --show-error \
+                      "https://versionhistory.googleapis.com/v1/chrome/platforms/win64/channels/stable/versions?order_by=version%20desc&page_size=1" |
+                      jq -er '.versions[0].version | select(type == "string" and test("^[0-9]+(\\.[0-9]+)+$"))'
+                  )"
+                  update_response="$(
+                    curl --fail --silent --show-error --get \
+                      "https://clients2.google.com/service/update2/crx" \
+                      --data-urlencode "response=updatecheck" \
+                      --data-urlencode "prodversion=$chrome_version" \
+                      --data-urlencode "acceptformat=crx3" \
+                      --data-urlencode "x=id=$ROPRO_EXTENSION_ID&v=0&uc"
+                  )"
+                  version="$(python3 -c '
+                  import re
+                  import sys
+                  import xml.etree.ElementTree as ET
+
+                  extension_id = sys.argv[1]
+                  root = ET.fromstring(sys.stdin.read())
+                  app = next(
+                      (
+                          element
+                          for element in root.iter()
+                          if element.tag.rsplit("}", 1)[-1] == "app"
+                          and element.attrib.get("appid", "").lower() == extension_id
+                      ),
+                      None,
+                  )
+                  if app is None:
+                      raise SystemExit("Chrome Web Store response did not contain RoPro.")
+                  update = next(
+                      (element for element in app if element.tag.rsplit("}", 1)[-1] == "updatecheck"),
+                      None,
+                  )
+                  if update is None or update.attrib.get("status") != "ok":
+                      raise SystemExit("Chrome Web Store update check failed.")
+                  version = update.attrib.get("version", "")
+                  if re.fullmatch(r"[0-9]+(?:\.[0-9]+){0,3}", version) is None:
+                      raise SystemExit("Chrome Web Store returned an invalid RoPro version.")
+                  print(version)
+                  ' "$ROPRO_EXTENSION_ID" <<< "$update_response")"
+                  tag="v$version"
+
+                  echo "version=$version" >> "$GITHUB_OUTPUT"
+                  echo "tag=$tag" >> "$GITHUB_OUTPUT"
+                  if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+                    echo "release_exists=true" >> "$GITHUB_OUTPUT"
+                    echo "RoPro $version is already released."
+                  else
+                    echo "release_exists=false" >> "$GITHUB_OUTPUT"
+                    echo "RoPro $version needs a release."
+                  fi
+
+            - name: Set up Bun
+              if: steps.latest.outputs.release_exists == 'false'
+              uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: latest
+
+            - name: Install dependencies
+              if: steps.latest.outputs.release_exists == 'false'
+              run: bun install --frozen-lockfile
+
+            - name: Check project
+              if: steps.latest.outputs.release_exists == 'false'
+              run: bun run check
+
+            - name: Build ZIP
+              if: steps.latest.outputs.release_exists == 'false'
+              env:
+                  VERSION: ${{ steps.latest.outputs.version }}
+              run: bun run patch --zip --output "dist/ropro-v$VERSION.zip"
+
+            - name: Verify ZIP version
+              if: steps.latest.outputs.release_exists == 'false'
+              env:
+                  EXPECTED_VERSION: ${{ steps.latest.outputs.version }}
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  archive="dist/ropro-v$EXPECTED_VERSION.zip"
+                  archive_version="$(unzip -p "$archive" manifest.json | jq -er '.version | select(type == "string")')"
+                  if [[ "$archive_version" != "$EXPECTED_VERSION" ]]; then
+                    echo "Expected RoPro $EXPECTED_VERSION, but the ZIP contains $archive_version." >&2
+                    exit 1
+                  fi
+
+            - name: Create release
+              if: steps.latest.outputs.release_exists == 'false'
+              env:
+                  TAG: ${{ steps.latest.outputs.tag }}
+                  VERSION: ${{ steps.latest.outputs.version }}
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+                    echo "Release $TAG was created while this workflow was running."
+                    exit 0
+                  fi
+                  gh release create "$TAG" "dist/ropro-v$VERSION.zip" \
+                    --repo "$GITHUB_REPOSITORY" \
+                    --target "$(git rev-parse HEAD)" \
+                    --title "RoPro $VERSION" \
+                    --notes "Download and extract \`ropro-v$VERSION.zip\`, then load the extracted directory as an unpacked extension."
